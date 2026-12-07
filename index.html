@@ -33,9 +33,15 @@
       <div class="insp-title">
         <div id="inspName">Существо</div>
         <div id="inspSub" class="muted"></div>
-        <div class="bar"><div id="inspEnergy"></div></div>
+        <div class="bar" title="Энергия"><div id="inspEnergy"></div></div>
+        <div class="bar health" title="Здоровье"><div id="inspHealth"></div></div>
       </div>
       <button id="inspClose" class="icon-btn" aria-label="Закрыть">✕</button>
+    </div>
+    <div id="brainBox" class="hidden">
+      <div class="sub-head">Мозг вживую</div>
+      <div id="brainInfo" class="muted small"></div>
+      <canvas id="brainCanvas"></canvas>
     </div>
     <div id="inspGrid" class="kv"></div>
     <div class="insp-actions">

@@ -1,7 +1,7 @@
 // Главный поток: камера, ввод, интерфейс, отрисовка. Симуляция — в воркере.
-import { prepareGenome, drawCreature, drawPortrait } from './render.js';
+import { prepareGenome, drawCreature, drawPortrait, drawBrain, brainLayout } from './render.js';
 
-const STRIDE = 6;
+const STRIDE = 7;
 const SPEEDS = [0, 1, 2, 5, 10, 20, 50, 100];
 const TICKS_PER_DAY = 900, DAYS_PER_YEAR = 12;
 const SEASONS = ['Весна', 'Лето', 'Осень', 'Зима'];
@@ -174,8 +174,13 @@ function renderWorldStats() {
     ['С листьями', pct(s.leafy)],
     ['Со жгутиками', pct(s.motile)],
     ['Многоклеточные (3+)', pct(s.multi)],
+    ['Со ртом / глазами / шипами', `${pct(s.mouths)} / ${pct(s.eyes)} / ${pct(s.spikes)}`],
+    ['Травоядных / хищников', `${s.grazers} / ${s.predators}`],
+    ['С мозгом / зрячих охотников', `${s.brains} / ${s.seeing}`],
+    ['С памятью', s.memory],
     ['Частей тела: ср. / макс.', `${s.avgParts.toFixed(1)} / ${s.maxParts}`],
     ['Рождений / смертей', `${s.births.toLocaleString('ru-RU')} / ${s.deaths.toLocaleString('ru-RU')}`],
+    ['Съедено заживо', s.kills.toLocaleString('ru-RU')],
   ];
   fillKv($('worldStats'), rows);
 }
@@ -221,40 +226,98 @@ function closeInspector() {
   $('inspector').classList.add('hidden');
 }
 
+const ROLE_NAMES = {
+  none: 'пока не ясно', producer: 'производитель (солнце и вещества)',
+  grazer: 'травоядное', predator: 'хищник', omnivore: 'всеядное',
+};
+
 function renderInspector() {
   if (!selected) return;
   const g = genomes.get(selected.genomeId);
   $('inspName').textContent = g ? describeForm(g) : 'Существо';
   $('inspSub').textContent = selectedGone ? 'погибло' : `особь #${selected.id} · геном #${selected.genomeId}`;
   $('inspEnergy').style.width = Math.round(Math.min(1, selected.energy / selected.energyMax) * 100) + '%';
+  $('inspHealth').style.width = Math.round(Math.min(1, selected.health) * 100) + '%';
+  const total = selected.inSun + selected.inPlant + selected.inMeat || 1;
+  const pc = (v) => Math.round((v / total) * 100) + '%';
   const rows = [
-    ['Возраст', `${(selected.age / TICKS_PER_DAY).toFixed(1)} дн. из ~${(selected.maxAge / TICKS_PER_DAY).toFixed(1)}`],
-    ['Энергия', `${selected.energy.toFixed(2)} / ${selected.energyMax.toFixed(2)} для деления`],
-    ['Поколение', selected.gen],
-    ['Потомков', selected.children],
+    ['Роль', ROLE_NAMES[selected.role] || selected.role],
+    ['Питание', `среда ${pc(selected.inSun)}, растения ${pc(selected.inPlant)}, мясо ${pc(selected.inMeat)}`],
+    ['Возраст', `${(selected.age / TICKS_PER_DAY).toFixed(1)} из ~${(selected.maxAge / TICKS_PER_DAY).toFixed(1)} дн.`],
+    ['Энергия', `${selected.energy.toFixed(2)} из ${selected.energyMax.toFixed(2)}`],
+    ['Здоровье', Math.round(selected.health * 100) + '%'],
+    ['Поколение', `${selected.gen}, потомков ${selected.children}`],
     ['Таких же сейчас', selected.relatives],
   ];
   if (g) {
+    const body = [];
+    if (g.nCell) body.push(`клеток ${g.nCell}`);
+    if (g.nLeaf) body.push(`листьев ${g.nLeaf}`);
+    if (g.nFlag) body.push(`жгутиков ${g.nFlag}`);
+    if (g.nMouth) body.push(`ртов ${g.nMouth}`);
+    if (g.nEye) body.push(`глаз ${g.nEye}`);
+    if (g.nSpike) body.push(`шипов ${g.nSpike}`);
     rows.push(
-      ['Тело', `клеток ${g.nCell}, листьев ${g.nLeaf}, жгутиков ${g.nFlag}`],
+      ['Тело', body.join(', ')],
       ['Размер / масса', `${g.size.toFixed(2)} / ${g.mass.toFixed(2)}`],
-      ['Затраты на жизнь', `${(g.upkeep * 30).toFixed(4)} /с`],
+      ['Диета', g.nMouth ? (g.diet < 0.35 ? 'растения' : g.diet > 0.65 ? 'мясо' : 'смешанная') + ` (${g.diet.toFixed(2)})` : '—'],
+      ['Расход', `${(g.upkeep * 30).toFixed(3)}/с, мозг ${Math.round((g.brainCost / g.upkeep) * 100)}%`],
       ['Шанс мутации', Math.round(g.mutRate * 100) + '%'],
-      ['Запас перед делением', '×' + (1 + g.splitAt).toFixed(2)],
-      ['Доля потомку', Math.round(g.childShare * 100) + '%'],
+      ['Деление', `при ×${(1 + g.splitAt).toFixed(2)}, потомку ${Math.round(g.childShare * 100)}%`],
     );
   }
   fillKv($('inspGrid'), rows);
+  renderBrainInfo(g);
 }
 
-// Короткое имя по форме тела — пока у нас нет видов (они будут в слое 3)
+let brainFor = 0, brainLay = null;
+function renderBrainInfo(g) {
+  const box = $('brainBox');
+  if (!g || !selected.act) {
+    box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden');
+  const b = g.brain;
+  const nConn = b.conns.length / 3;
+  if (nConn === 0) {
+    $('brainInfo').textContent = 'Мозга пока нет — работают рефлексы: плыть вперёд и кусать всё, что касается.';
+    $('brainCanvas').classList.add('hidden');
+    return;
+  }
+  $('brainCanvas').classList.remove('hidden');
+  $('brainInfo').textContent =
+    `Нейронов ${b.nHidden}, связей ${nConn}` + (b.memory ? ' · есть память (петля)' : '') +
+    (g.nEye ? '' : ' · глаз нет — чует только вплотную');
+  if (brainFor !== g.id) {
+    brainFor = g.id;
+    brainLay = brainLayout(g);
+    $('brainCanvas').style.height = brainLay.height + 'px';
+  }
+}
+
+// Короткое имя по форме тела — виды появятся в слое 3
 function describeForm(g) {
-  const parts = g.nCell + g.nLeaf + g.nFlag;
+  const parts = g.nCell + g.nLeaf + g.nFlag + g.nMouth + g.nEye + g.nSpike;
   if (parts === 1) return 'Одиночная клетка';
-  if (g.nFlag > 0 && g.nLeaf > 0) return 'Подвижная водоросль';
-  if (g.nFlag > 0) return g.nCell >= 3 ? 'Многоклеточный пловец' : 'Жгутиконосец';
+  const moves = g.nFlag > 0;
+  if (g.nMouth > 0) {
+    const meat = g.diet > 0.6, grass = g.diet < 0.35;
+    if (moves && g.nEye > 0) return meat ? 'Зрячий хищник' : grass ? 'Зрячий травоед' : 'Зрячий охотник';
+    if (moves) return meat ? 'Плавучий хищник' : 'Плавучий едок';
+    if (g.nLeaf > 0) return 'Хищная водоросль';
+    return 'Сидячий едок';
+  }
+  if (g.nSpike > 0 && g.nLeaf > 0 && !moves) return 'Колючая водоросль';
+  if (moves && g.nLeaf > 0) return 'Подвижная водоросль';
+  if (moves) return g.nCell >= 3 ? 'Многоклеточный пловец' : 'Жгутиконосец';
   if (g.nLeaf > 0) return g.nLeaf >= 3 ? 'Ветвистая водоросль' : 'Водоросль';
   return g.nCell >= 3 ? 'Колония клеток' : 'Пара клеток';
+}
+
+function selectedFlags() {
+  for (let k = 0; k < orgs.length; k += STRIDE) if (orgs[k + 5] === selectedId) return orgs[k + 6];
+  return 0;
 }
 
 // --- отрисовка -------------------------------------------------------------
@@ -323,7 +386,12 @@ function frame(now) {
   }
   if (selectedId && selected && !$('inspector').classList.contains('hidden')) {
     const g = genomes.get(selected.genomeId);
-    if (g) drawPortrait($('portrait'), g, time);
+    if (g) {
+      drawPortrait($('portrait'), g, time, selectedFlags());
+      if (selected.act && brainLay && brainFor === g.id && g.brain.conns.length) {
+        drawBrain($('brainCanvas'), g, selected.act, brainLay);
+      }
+    }
   }
   if (needSnap && worker) { needSnap = false; worker.postMessage({ type: 'req' }); }
   requestAnimationFrame(frame);
@@ -352,7 +420,7 @@ function drawOrgs(time) {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(orgs[k + 2]);
-      drawCreature(ctx, g, time, (id * 0.6180339) % 1 * 6.28, orgs[k + 4]);
+      drawCreature(ctx, g, time, (id * 0.6180339) % 1 * 6.28, orgs[k + 4], orgs[k + 6]);
       ctx.restore();
     }
   }
@@ -497,4 +565,17 @@ window.__zoomToLife = () => {
   if (!orgs.length) return;
   const k = Math.floor(orgs.length / STRIDE / 2) * STRIDE;
   cam.x = orgs[k]; cam.y = orgs[k + 1]; cam.zoom = 14;
+};
+
+// Для автотестов: выбрать существо с самым большим мозгом и навести камеру
+window.__selectBrainy = () => {
+  let best = -1, bestN = 0;
+  for (let k = 0; k < orgs.length; k += STRIDE) {
+    const g = genomes.get(orgs[k + 3]);
+    if (g && g.brain.conns.length / 3 + g.nEye * 2 > bestN) { bestN = g.brain.conns.length / 3 + g.nEye * 2; best = k; }
+  }
+  if (best < 0) return false;
+  cam.x = orgs[best]; cam.y = orgs[best + 1]; cam.zoom = 16;
+  selectAt(W / 2, H / 2);
+  return true;
 };

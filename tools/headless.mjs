@@ -29,9 +29,10 @@ for (const seed of seeds) {
       lastT = now;
       const drift = (s.orgMatter + s.envMatter - total0) / total0;
       console.log(
-        `${String(t / every).padStart(3)} мин | особей ${String(s.pop).padStart(5)} | геномов ${String(s.genomes).padStart(4)} ` +
-        `| лист ${pct(s.leafy, s.pop)} жгут ${pct(s.motile, s.pop)} многокл ${pct(s.multi, s.pop)} ` +
-        `| материя орг/среда ${Math.round(s.orgMatter)}/${Math.round(s.envMatter)} | частей ср ${s.avgParts.toFixed(2)} макс ${s.maxParts} | ${msPerTick.toFixed(3)} мс/тик | материя ${(drift * 100).toFixed(3)}%`
+        `${String(t / every).padStart(3)} мин | ${String(s.pop).padStart(5)} особ | ${String(s.genomes).padStart(4)} ген ` +
+        `| лист ${pct(s.leafy, s.pop)} жгут ${pct(s.motile, s.pop)} рот ${pct(s.mouths, s.pop)} глаз ${pct(s.eyes, s.pop)} шип ${pct(s.spikes, s.pop)} ` +
+        `| трав ${s.grazers} хищ ${s.predators} мозг ${s.brains} чуют ${s.smelling} зрячих ${s.seeing} скрыт ${s.hidden} память ${s.memory} ` +
+        `| частей ${s.avgParts.toFixed(1)}/${s.maxParts} | убийств ${s.kills} | ${msPerTick.toFixed(3)} мс/тик | материя ${(drift * 100).toFixed(3)}%`
       );
     }
   }

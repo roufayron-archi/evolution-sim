@@ -71,7 +71,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #inspName { font-weight: 700; font-size: 17px; }
 .bar { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); margin-top: 8px; overflow: hidden; }
 #inspEnergy { height: 100%; width: 50%; background: linear-gradient(90deg, #e8c45a, #6fe3c0); }
-.kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 12px 2px; font-size: 14px; }
+.bar.health { margin-top: 5px; height: 4px; }
+#inspHealth { height: 100%; width: 100%; background: linear-gradient(90deg, #d9707e, #f0b8c0); }
+#brainBox { margin-top: 12px; }
+.sub-head { font-weight: 600; margin-bottom: 2px; }
+#brainCanvas { width: 100%; height: 120px; display: block; margin-top: 6px; border-radius: 12px; background: rgba(0, 0, 0, 0.25); }
+.kv { display: grid; grid-template-columns: minmax(0, 42%) 1fr; gap: 4px 12px; margin: 12px 2px; font-size: 14px; }
 .kv > :nth-child(odd) { color: var(--muted); }
 .kv > :nth-child(even) { font-variant-numeric: tabular-nums; }
 .insp-actions, .menu-actions { display: flex; gap: 8px; flex-wrap: wrap; }
